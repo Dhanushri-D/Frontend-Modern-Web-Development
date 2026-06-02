@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { clearEnquiryDraft, getEnquiryDraft, pushEnquiry, setEnquiryDraft } from '../utils/tnStorage';
 
 const initialForm = { name: '', email: '', phone: '', subject: '', message: '' };
 
@@ -6,6 +7,7 @@ export default function Contact() {
   const [form, setForm] = useState(initialForm);
   const [errors, setErrors] = useState({});
   const [submitted, setSubmitted] = useState(false);
+
 
   const validate = () => {
     const e = {};
@@ -16,22 +18,41 @@ export default function Contact() {
     return e;
   };
 
+  useEffect(() => {
+    const draft = getEnquiryDraft(initialForm);
+    if (draft) setForm(draft);
+  }, []);
+
+
+  useEffect(() => {
+    // Persist draft while typing (so refresh doesn't lose data)
+    if (submitted) return;
+    setEnquiryDraft(form);
+  }, [form, submitted]);
+
   const handleSubmit = (e) => {
     e.preventDefault();
     const errs = validate();
     if (Object.keys(errs).length > 0) { setErrors(errs); return; }
-    const enquiries = JSON.parse(localStorage.getItem('tn_enquiries') || '[]');
-    enquiries.push({ ...form, id: Date.now(), date: new Date().toLocaleString() });
-    localStorage.setItem('tn_enquiries', JSON.stringify(enquiries));
+
+    pushEnquiry({
+      ...form,
+      id: Date.now(),
+      date: new Date().toLocaleString(),
+    });
+
     setSubmitted(true);
     setForm(initialForm);
     setErrors({});
+    clearEnquiryDraft();
   };
 
   const handleChange = (e) => {
-    setForm(prev => ({ ...prev, [e.target.name]: e.target.value }));
-    if (errors[e.target.name]) setErrors(prev => ({ ...prev, [e.target.name]: '' }));
+    const { name, value } = e.target;
+    setForm(prev => ({ ...prev, [name]: value }));
+    if (errors[name]) setErrors(prev => ({ ...prev, [name]: '' }));
   };
+
 
   const contactInfo = [
     { icon: 'geo-alt-fill', title: 'Address', detail: '123 Travel Street, New York, NY 10001' },
@@ -87,6 +108,7 @@ export default function Contact() {
               )}
               <form onSubmit={handleSubmit} noValidate>
                 <div className="row g-3">
+
                   <div className="col-md-6">
                     <label className="form-label small fw-semibold">Full Name *</label>
                     <input

@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
+import { getJSON, setJSON } from '../utils/tnStorage';
 
 const DEMO = { email: 'demo@tripnova.com', password: 'demo123', name: 'Alex Johnson' };
 
 export default function Login() {
   const { login, user } = useApp();
   const navigate = useNavigate();
-  const [form, setForm] = useState({ email: '', password: '' });
+  const [mode, setMode] = useState('signin'); // 'signin' | 'signup'
+  const [form, setForm] = useState({ name: '', email: '', password: '' });
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const [showPass, setShowPass] = useState(false);
@@ -18,6 +20,9 @@ export default function Login() {
     const e = {};
     if (!form.email.match(/^[^\s@]+@[^\s@]+\.[^\s@]+$/)) e.email = 'Valid email required';
     if (form.password.length < 6) e.password = 'Password must be at least 6 characters';
+    if (mode === 'signup') {
+      if (!form.name.trim()) e.name = 'Name is required';
+    }
     return e;
   };
 
@@ -27,13 +32,40 @@ export default function Login() {
     if (Object.keys(errs).length > 0) { setErrors(errs); return; }
     setLoading(true);
     setTimeout(() => {
-      if (form.email === DEMO.email && form.password === DEMO.password) {
-        login({ name: DEMO.name, email: DEMO.email });
-        navigate('/dashboard');
-      } else {
-        setErrors({ general: 'Invalid credentials. Use demo@tripnova.com / demo123' });
+      if (mode === 'signin') {
+        if (form.email === DEMO.email && form.password === DEMO.password) {
+          login({ name: DEMO.name, email: DEMO.email });
+          navigate('/dashboard');
+          return;
+        }
+
+        const users = getJSON('tn_users', []);
+        const found = users.find(u => u.email.toLowerCase() === form.email.toLowerCase());
+        if (found && found.password === form.password) {
+          login({ name: found.name, email: found.email });
+          navigate('/dashboard');
+          return;
+        }
+
+        setErrors({ general: 'Invalid credentials. Use demo@tripnova.com / demo123 or create an account.' });
         setLoading(false);
+        return;
       }
+
+      // signup
+      const users = getJSON('tn_users', []);
+      const exists = users.some(u => u.email.toLowerCase() === form.email.toLowerCase());
+      if (exists) {
+        setErrors({ general: 'Account already exists for this email.' });
+        setLoading(false);
+        return;
+      }
+
+      const newUser = { name: form.name.trim(), email: form.email.trim(), password: form.password };
+      users.push(newUser);
+      setJSON('tn_users', users);
+      login({ name: newUser.name, email: newUser.email });
+      navigate('/dashboard');
     }, 800);
   };
 
@@ -64,6 +96,39 @@ export default function Login() {
               )}
 
               <form onSubmit={handleSubmit} noValidate>
+                <div className="d-flex justify-content-between align-items-center mb-3">
+                  <button
+                    type="button"
+                    className={`btn btn-sm rounded-pill px-4 ${mode === 'signin' ? 'btn-teal' : 'btn-outline-secondary'}`}
+                    onClick={() => { setMode('signin'); setErrors({}); setForm({ name: '', email: '', password: '' }); }}
+                  >
+                    Sign In
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn btn-sm rounded-pill px-4 ${mode === 'signup' ? 'btn-teal' : 'btn-outline-secondary'}`}
+                    onClick={() => { setMode('signup'); setErrors({}); setForm({ name: '', email: '', password: '' }); }}
+                  >
+                    Sign Up
+                  </button>
+                </div>
+
+                {mode === 'signup' && (
+                  <div className="mb-3">
+                    <label className="form-label small fw-semibold">Full Name</label>
+                    <div className="input-group">
+                      <span className="input-group-text"><i className="bi bi-person"></i></span>
+                      <input
+                        type="text" name="name"
+                        className={`form-control ${errors.name ? 'is-invalid' : ''}`}
+                        placeholder="Alex Johnson"
+                        value={form.name} onChange={handleChange}
+                      />
+                      {errors.name && <div className="invalid-feedback">{errors.name}</div>}
+                    </div>
+                  </div>
+                )}
+
                 <div className="mb-3">
                   <label className="form-label small fw-semibold">Email Address</label>
                   <div className="input-group">
@@ -85,7 +150,7 @@ export default function Login() {
                     <input
                       type={showPass ? 'text' : 'password'} name="password"
                       className={`form-control ${errors.password ? 'is-invalid' : ''}`}
-                      placeholder="demo123"
+                      placeholder={mode === 'signup' ? 'Create a password' : 'demo123'}
                       value={form.password} onChange={handleChange}
                     />
                     <button type="button" className="input-group-text" onClick={() => setShowPass(!showPass)}>
@@ -96,8 +161,8 @@ export default function Login() {
                 </div>
 
                 <button type="submit" className="btn btn-teal w-100 rounded-pill py-2 mb-3" disabled={loading}>
-                  {loading ? <span className="spinner-border spinner-border-sm me-2"></span> : <i className="bi bi-box-arrow-in-right me-2"></i>}
-                  {loading ? 'Signing in...' : 'Sign In'}
+                  {loading ? <span className="spinner-border spinner-border-sm me-2"></span> : <i className={`bi ${mode === 'signup' ? 'bi-person-plus' : 'bi-box-arrow-in-right'} me-2`}></i>}
+                  {loading ? (mode === 'signup' ? 'Creating...' : 'Signing in...') : (mode === 'signup' ? 'Create Account' : 'Sign In')}
                 </button>
               </form>
 
